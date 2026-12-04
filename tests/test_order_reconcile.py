@@ -15,18 +15,22 @@ def test_partial_is_not_reported_as_matched():
 
 
 def test_orphan_duplicate_and_stale_are_all_named():
-    orders = [{"id": "O-2", "placed_at": datetime(2026, 2, 1, tzinfo=timezone.utc), "lines": [{"sku": "A"}]}]
+    orders = [
+        {"id": "O-2", "placed_at": AS_OF, "lines": [{"sku": "A"}]},
+        {"id": "O-3", "placed_at": datetime(2026, 2, 1, tzinfo=timezone.utc), "lines": [{"sku": "A"}]},
+    ]
     ful = [{"id": "F-2", "order_id": "O-9", "lines": ["A"]},
            {"id": "F-3", "order_id": "O-2", "lines": ["A"]},
            {"id": "F-4", "order_id": "O-2", "lines": ["A"]}]
     code, out = reconcile(orders, ful, 7, AS_OF)
     assert "orphan=1" in out and "duplicate=2" in out and "stale=1" in out
-    assert "O-9" in out and "F-2" in out
+    assert "O-9" in out and "F-2" in out and "O-3" in out
+    assert code == NO_MATCH  # it looked, and found things that do not line up - not a run that could not look
 
 
 def test_control_a_clean_set_reports_nothing():
-    orders = [{"id": "O-3", "placed_at": AS_OF, "lines": [{"sku": "A"}]}]
-    ful = [{"id": "F-5", "order_id": "O-3", "lines": ["A"]}]
+    orders = [{"id": "O-4", "placed_at": AS_OF, "lines": [{"sku": "A"}]}]
+    ful = [{"id": "F-5", "order_id": "O-4", "lines": ["A"]}]
     code, out = reconcile(orders, ful, 7, AS_OF)
     assert code == CONFIRMED and "matched=1" in out and "nothing to report" in out
 
@@ -34,3 +38,12 @@ def test_control_a_clean_set_reports_nothing():
 def test_unreadable_input_is_not_read_not_empty():
     code, out = reconcile(None, [], 7, AS_OF)
     assert code == NOT_READ and "could not read: orders" in out
+    assert out != reconcile([], [], 7, AS_OF)[1]
+
+
+def test_a_row_missing_a_field_is_counted_not_skipped():
+    # An order with no lines cannot be matched to a record that has one; that is a partial, not silence.
+    orders = [{"id": "O-5", "placed_at": AS_OF, "lines": []}]
+    ful = [{"id": "F-6", "order_id": "O-5", "lines": ["A"]}]
+    code, out = reconcile(orders, ful, 7, AS_OF)
+    assert "partial=1" in out and "O-5" in out and "never ordered" in out

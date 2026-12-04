@@ -2,12 +2,12 @@
 
 The parts that are not obvious:
 - Every row is counted. A record that matches nothing is an ORPHAN, two records for one order is a
-  DUPLICATE, and an order with no record past the window is STALE. None of these may be skipped because
+  DUPLICATE, and an order past the window with no record is STALE. None of these may be skipped because
   they are inconvenient.
 - A partial match is not a match. Reporting "matched" when three lines and two records line up is the
   kind of green that hides a short shipment.
-- Unreadable input is NOT_READ: a reconciliation that could not read the file is not a reconciliation
-  that found nothing to report.
+- Unreadable input is NOT_READ. A reconciliation that could not read a file is not a reconciliation that
+  found nothing to report.
 """
 
 from .outcomes import CONFIRMED, NO_MATCH, NOT_READ, describe
@@ -16,7 +16,7 @@ from .outcomes import CONFIRMED, NO_MATCH, NOT_READ, describe
 def reconcile(orders, fulfilments, stale_days, as_of):
     if orders is None or fulfilments is None:
         missing = [n for n, v in (("orders", orders), ("fulfilments", fulfilments)) if v is None]
-        return 3, describe(3, "both lists", f"could not read: {, .join(missing)}")
+        return NOT_READ, describe(NOT_READ, "both lists", "could not read: " + ", ".join(missing))
 
     by_order = {}
     for f in fulfilments:
@@ -25,30 +25,43 @@ def reconcile(orders, fulfilments, stale_days, as_of):
     counts = {"matched": 0, "partial": 0, "orphan": 0, "duplicate": 0, "stale": 0}
     lines = []
     for o in orders:
-        recs = by_order.get(o["id"], [])
+        recs = by_order.get(o.get("id"), [])
         if not recs:
             age = (as_of - o.get("placed_at", as_of)).days
             if age > stale_days:
                 counts["stale"] += 1
-                lines.append(f"STALE — order {o[id]}, {age} days, no fulfilment record")
+                lines.append("STALE - order " + str(o.get("id")) + ", " + str(age)
+                             + " days, no fulfilment record")
             continue
         if len(recs) > 1:
-            counts["duplicate"] += 1
-            lines.append(f"DUPLICATE — order {o[id]} has {len(recs)} records: {, .join(r[id] for r in recs)}")
+            counts["duplicate"] += len(recs)
+            ids = ", ".join(str(r.get("id")) for r in recs)
+            lines.append("DUPLICATE - order " + str(o.get("id")) + " has " + str(len(recs))
+                         + " records: " + ids)
         covered = {l for r in recs for l in r.get("lines", [])}
-        wanted = {l["sku"] for l in o.get("lines", [])}
+        wanted = {l.get("sku") for l in o.get("lines", [])}
         if wanted == covered:
             counts["matched"] += 1
         else:
             counts["partial"] += 1
-            lines.append(f"PARTIAL — order {o[id]}: {sorted(wanted - covered)} have no record")
+            missing = sorted(wanted - covered)
+            extra = sorted(covered - wanted)
+            # Naming the direction is the point: a short shipment and an over-fulfilment need different
+            # replies from the operator, and "partial" alone does not say which one happened.
+            parts = []
+            if missing:
+                parts.append(str(missing) + " have no record")
+            if extra:
+                parts.append(str(extra) + " were fulfilled but never ordered")
+            lines.append("PARTIAL - order " + str(o.get("id")) + ": " + "; ".join(parts))
 
-    seen = {o["id"] for o in orders}
+    seen = {o.get("id") for o in orders}
     for f in fulfilments:
         if f.get("order_id") not in seen:
             counts["orphan"] += 1
-            lines.append(f"ORPHAN — record {f[id]} points at {f.get(order_id)!r}, no such order")
+            lines.append("ORPHAN - record " + str(f.get("id")) + " points at " + repr(f.get("order_id"))
+                         + ", no such order")
 
-    code = CONFIRMED if not lines else NO_MATCH
-    summary = ", ".join(f"{k}={v}" for k, v in counts.items())
-    return code, (f"{summary}\n" + "\n".join(lines)) if lines else (f"{summary} — nothing to report")
+    summary = ", ".join(k + "=" + str(v) for k, v in counts.items())
+    code = NO_MATCH if lines else CONFIRMED
+    return code, (summary + "\n" + "\n".join(lines)) if lines else (summary + " - nothing to report")
