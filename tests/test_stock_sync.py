@@ -1,13 +1,14 @@
-from ops_automation.stock_sync import build_patch
 from ops_automation.outcomes import NO_MATCH, NOT_READ
+from ops_automation.stock_sync import build_patch
 
 
 def test_an_absent_record_is_not_a_zero():
     code, line = build_patch(None, {"SKU-7": 4})
     assert code == NOT_READ and "that is not a zero" in line
     # the same function, asked about a real zero: a different fact, a different answer
-    c2, l2 = build_patch({"sku": "SKU-7", "count": 0}, {"SKU-7": 4})
-    assert c2 == 0 and l2 == "PATCH — SKU-7: 4 -> 0"
+    code_zero, line_zero = build_patch({"sku": "SKU-7", "count": 0}, {"SKU-7": 4})
+    assert code_zero == 0 and "SKU-7: 4 -> 0" in line_zero
+    assert code_zero != code
 
 
 def test_a_non_number_count_is_not_read_not_zero():

@@ -41,6 +41,13 @@ def test_unreadable_input_is_not_read_not_empty():
     assert out != reconcile([], [], 7, AS_OF)[1]
 
 
+def test_iso_strings_from_a_data_file_are_read_as_dates():
+    # A data file holds strings, a test holds datetimes. Both are the same fact; the check must read both.
+    orders = [{"id": "O-6", "placed_at": "2026-02-01T00:00:00Z", "lines": [{"sku": "A"}]}]
+    code, out = reconcile(orders, [], 7, "2026-03-01T00:00:00Z")
+    assert code == NO_MATCH and "stale=1" in out and "28 days" in out
+
+
 def test_a_row_missing_a_field_is_counted_not_skipped():
     # An order with no lines cannot be matched to a record that has one; that is a partial, not silence.
     orders = [{"id": "O-5", "placed_at": AS_OF, "lines": []}]

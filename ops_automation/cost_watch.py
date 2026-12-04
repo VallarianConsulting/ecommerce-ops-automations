@@ -9,30 +9,39 @@ The parts that are not obvious:
   means nothing until the positive control has fired in the same run.
 """
 
-from .outcomes import CONFIRMED, NO_MATCH, NOT_READ, describe
+from .outcomes import CONFIRMED, NOT_READ, describe
+
+
+def is_over(reading, threshold):
+    cost = reading.get("unit_cost")
+    return isinstance(cost, (int, float)) and cost > threshold
 
 
 def watch(readings, threshold, control_positive, control_negative):
     if not readings:
-        return 3, describe(3, "at least one reading", "the file was empty")
+        return NOT_READ, describe(NOT_READ, "at least one reading", "the file was empty")
 
-    pos_ok = len(control_positive) >= 2 and all(r["unit_cost"] > threshold for r in control_positive[-2:])
-    neg_ok = not (len(control_negative) >= 2 and all(r["unit_cost"] > threshold for r in control_negative[-2:]))
+    pos_ok = len(control_positive) >= 2 and all(is_over(r, threshold) for r in control_positive[-2:])
+    neg_ok = not (len(control_negative) >= 2 and all(is_over(r, threshold) for r in control_negative[-2:]))
     if not pos_ok or not neg_ok:
-        return 3, describe(3, "both controls to behave",
-                           f"positive fired={pos_ok}, negative stayed quiet={neg_ok} — every count below is UNTRUSTED")
+        return NOT_READ, describe(NOT_READ, "both controls to behave",
+                                  "positive fired=" + str(pos_ok) + ", negative stayed quiet=" + str(neg_ok)
+                                  + " - every count below is UNTRUSTED")
 
-    fired = []
-    skipped = []
+    out = []
+    alarms = 0
     for i, r in enumerate(readings):
-        if r.get("unit_cost") is None:
-            skipped.append(f"SKIPPED {r.get(period)}: no number, not zero")
+        if not isinstance(r.get("unit_cost"), (int, float)):
+            out.append("SKIPPED " + str(r.get("period")) + ": no number, not zero")
             continue
-        if r["unit_cost"] > threshold:
+        if is_over(r, threshold):
             prior = readings[i - 1] if i else None
-            if prior and prior.get("unit_cost") and prior["unit_cost"] > threshold:
-                fired.append(f"ALARM {r[period]}: {r[unit_cost]} over {threshold}, second reading in a row")
+            if prior and is_over(prior, threshold):
+                alarms += 1
+                out.append("ALARM " + str(r.get("period")) + ": " + str(r.get("unit_cost"))
+                           + " over " + str(threshold) + ", second reading in a row")
             else:
-                fired.append(f"SINGLE OBSERVATION {r[period]}: {r[unit_cost]} over {threshold}, not an alarm")
-    return CONFIRMED, ("controls: positive fired, negative quiet\n" +
-                       "\n".join(fired + skipped) + f"\ncounted alarms={len([f for f in fired if f.startswith(ALARM)])}")
+                out.append("SINGLE OBSERVATION " + str(r.get("period")) + ": " + str(r.get("unit_cost"))
+                           + " over " + str(threshold) + ", not an alarm")
+    return CONFIRMED, ("controls: positive fired, negative quiet\n" + "\n".join(out)
+                       + "\ncounted alarms=" + str(alarms))

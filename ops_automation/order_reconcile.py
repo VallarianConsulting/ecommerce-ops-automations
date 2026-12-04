@@ -10,7 +10,17 @@ The parts that are not obvious:
   found nothing to report.
 """
 
+from datetime import datetime, timezone
+
 from .outcomes import CONFIRMED, NO_MATCH, NOT_READ, describe
+
+
+def _day(value):
+    """Accepts what a test passes (a datetime) and what a data file holds (an ISO string). Same fact,
+    two shapes - normalising here keeps the check itself one expression."""
+    if isinstance(value, datetime):
+        return value.astimezone(timezone.utc)
+    return datetime.fromisoformat(value).astimezone(timezone.utc)
 
 
 def reconcile(orders, fulfilments, stale_days, as_of):
@@ -27,7 +37,7 @@ def reconcile(orders, fulfilments, stale_days, as_of):
     for o in orders:
         recs = by_order.get(o.get("id"), [])
         if not recs:
-            age = (as_of - o.get("placed_at", as_of)).days
+            age = (_day(as_of) - _day(o.get("placed_at") or as_of)).days
             if age > stale_days:
                 counts["stale"] += 1
                 lines.append("STALE - order " + str(o.get("id")) + ", " + str(age)
