@@ -21,8 +21,15 @@ def watch(readings, threshold, control_positive, control_negative):
     if not readings:
         return NOT_READ, describe(NOT_READ, "at least one reading", "the file was empty")
 
-    pos_ok = len(control_positive) >= 2 and all(is_over(r, threshold) for r in control_positive[-2:])
-    neg_ok = not (len(control_negative) >= 2 and all(is_over(r, threshold) for r in control_negative[-2:]))
+    # A control with fewer than two samples cannot be evaluated by the rule it is testing, so it cannot
+    # certify anything. A control that cannot be evaluated is not a control that behaved.
+    if len(control_positive) < 2 or len(control_negative) < 2:
+        return NOT_READ, describe(NOT_READ, "two samples in each control",
+                                  "positive has " + str(len(control_positive)) + ", negative has "
+                                  + str(len(control_negative)) + " - every count below is UNTRUSTED")
+
+    pos_ok = all(is_over(r, threshold) for r in control_positive[-2:])
+    neg_ok = not all(is_over(r, threshold) for r in control_negative[-2:])
     if not pos_ok or not neg_ok:
         return NOT_READ, describe(NOT_READ, "both controls to behave",
                                   "positive fired=" + str(pos_ok) + ", negative stayed quiet=" + str(neg_ok)
