@@ -1,0 +1,5 @@
+{"id": "O-1001", "amount": 90.0, "lines": [
+  {"sku": "SKU-A", "status": "delivered"},
+  {"sku": "SKU-B", "status": "delivered"},
+  {"sku": "SKU-C", "status": "returned"}
+]}
