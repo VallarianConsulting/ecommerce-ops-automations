@@ -70,8 +70,13 @@ API, a database, or the network.
 ## Test results
 
 ```
-<paste>
+$ python3 -m pytest -q
+28 passed in 0.05s
 ```
+
+Run from a clean clone on 2026-12-04. Every test asserts a decision, not a format: the two facts that must
+not share a code, the partial that is not a whole order, the single observation that is not an alarm, the
+control that must fire before any zero count means anything.
 
 ## What it is not
 
