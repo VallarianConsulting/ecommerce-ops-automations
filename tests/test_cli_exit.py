@@ -56,7 +56,7 @@ def test_an_unmeasurable_fact_exits_three_even_when_another_fact_is_clean(tmp_pa
     os.remove(os.path.join(str(tmp_path), "tracking.json"))  # a missing file is not "nothing to refund"
     code = run.main(["run.py", str(tmp_path)])
     out = capsys.readouterr().out
-    assert code == NOT_READ and "could not read" in out
+    assert code == NOT_READ and "nothing is claimed" in out
     assert "REFUND" not in out.split("\n")[0]  # the refund line is the absence, not a decision
 
 
@@ -67,7 +67,7 @@ def test_the_weakest_fact_wins_when_both_are_present(tmp_path, monkeypatch, caps
     os.remove(os.path.join(str(tmp_path), "source.json"))
     code = run.main(["run.py", str(tmp_path)])
     out = capsys.readouterr().out
-    assert code == NOT_READ and "SKU" in out and "ORPHAN" in out
+    assert code == NOT_READ and "that is not a zero" in out and "ORPHAN" in out
     assert code != NO_MATCH
 
 
